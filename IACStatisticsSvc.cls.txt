@@ -1,0 +1,1867 @@
+&ANALYZE-SUSPEND _VERSION-NUMBER UIB_v8r2 GUI
+&ANALYZE-RESUME
+
+&ANALYZE-SUSPEND _UIB-CODE-BLOCK _CUSTOM _DECLARATIONS V-table-Win 
+
+/* _UIB-CODE-BLOCK-END */
+&ANALYZE-RESUME
+
+
+&ANALYZE-SUSPEND _UIB-CODE-BLOCK _XFTR "Update Information" Procedure _INLINE
+/* Actions: ? ? ? ? adm/support/proc/ds_pa_01.w */
+
+/* _UIB-CODE-BLOCK-END */
+&ANALYZE-RESUME
+
+&ANALYZE-SUSPEND _UIB-CODE-BLOCK _CUSTOM _DEFINITIONS Procedure
+/******************************************************************************/
+/* @COPYRIGHT@                                                                */
+/* Project: proALPHA                                                          */
+/*                                                                            */
+/* Name   : IACStatisticsSvc.cls                                              */
+/* Product: INFO - MIS                                                        */
+/* Module : AUS - MI-Auswertungen                                             */
+/*                                                                            */
+/* Created: 5.307 as of 17.12.2010/Mathias Grünewald                          */
+/* Current: @PAVERSION@ as of @PADATE@/@PALASTAUTHOR@                         */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+/* DESCRIPTION                                                                */
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Statistics Appserver Connection Class (proALPHA Service)                   */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+/* PARAMETERS                                                                 */
+/*----------------------------------------------------------------------------*/
+/* Name                      Description                                      */
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+/* HISTORY                                                                    */
+/*----------------------------------------------------------------------------*/
+/* @FILEHISTORY@                                                              */
+/******************************************************************************/
+
+/* Procedure Information -----------------------------------------------------*/
+
+&GLOBAL-DEFINE pa-Autor             Mathias Grünewald
+&GLOBAL-DEFINE pa-Version           @PAVERSION@
+&GLOBAL-DEFINE pa-Datum             @PADATE@
+&GLOBAL-DEFINE pa-Letzter           @PALASTAUTHOR@
+
+&GLOBAL-DEFINE pa-GenVersion       OEA
+&GLOBAL-DEFINE pa-ProgrammTyp      Class
+&GLOBAL-DEFINE pa-Template         paooablclass.clsjet
+&GLOBAL-DEFINE pa-TemplateVersion  1.00
+&GLOBAL-DEFINE pa-XBasisName       IACStatisticsSvc_cls
+&GLOBAL-DEFINE pa-NameSpace        1.00
+
+/*----------------------------------------------------------------------------*/
+/* Definitions (Preprocessor only)                                            */
+/*----------------------------------------------------------------------------*/
+
+/* Globals -------------------------------------------------------------------*/
+
+{adm/template/incl/dt_cls00.df}
+
+/* SCOPEDs -------------------------------------------------------------------*/
+
+/* _UIB-CODE-BLOCK-END */
+&ANALYZE-RESUME
+
+
+&ANALYZE-SUSPEND _UIB-CODE-BLOCK _CUSTOM _MAIN-BLOCK Procedure
+
+
+/* ***************************  Main Block  *************************** */
+
+using Progress.Lang.*.
+
+class info.aus.cls.IACStatisticsSvc
+  use-widget-pool
+  implements info.aus.cls.IAIStatisticsSvc,
+             adm.method.cls.DMISingletonFrw
+  :
+
+  {adm/method/incl/dm_sin01.if
+    &ippPackage = "info.aus.cls"
+    &ippClass   = "IACStatisticsSvc"}
+
+  {info/aus/incl/ia_aus00.pds
+     &ippNoReferenceOnlySwitch = "YES"
+     &ippOOABL                 = "Definitions"
+     &ippModifier              = "protected"} /* dsIA_AnalysisValues-P */
+
+  {basis/incl/b__prn00.tdf    &ippNoReferenceOnlySwitch = "yes" &ippModifier = "protected"} /* TT_B_Druckzeile    */
+  {info/aus/incl/ia_aus00.tdf                                   &ippModifier = "protected"} /* TT_IA_Summenwert   */
+  {info/aus/incl/ia_aus01.tdf &ippNoReferenceOnlySwitch = "yes" &ippModifier = "protected"} /* TT_IA_Spalte       */
+  {info/aus/incl/ia_aus03.tdf &ippNoReferenceOnlySwitch = "yes" &ippModifier = "protected"} /* TT_IA_Wert         */
+  {info/aus/incl/ia_aus04.tdf                                   &ippModifier = "protected"} /* TT_IA_Planwert     */
+  {info/aus/incl/ia_aus05.tdf                                   &ippModifier = "protected"} /* TT_IA_Tagesbericht */
+  {info/aus/incl/ia_aus06.tdf                                   &ippModifier = "protected"} /* TT_IA_PlanPer      */
+
+  constructor public IACStatisticsSvc (  ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* standard constructor                                                   */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    super ().
+
+  end constructor. /* IACStatisticsSvc */
+
+  method public void CalculatePlanPeriodValues
+    ( pcSBM_ProfitCenter_ID as character,
+      pcAnalysisCategory as character,
+      pcKey1             as character,
+      pcKey2             as character,
+      piPeriodType       as integer,
+      piYear             as integer,
+      pcColumnList       as character,
+      output table TT_IA_PlanPer ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* load statistics plan period values                                     */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID   ProfitCenter ID                                */
+    /* pcAnalysisCategory      kind of statistics                             */
+    /* pcKey1                  key 1                                          */
+    /* pcKey2                  key 2                                          */
+    /* piPeriodType            type of period                                 */
+    /* piYear                  year                                           */
+    /* pcColumnList            list of supplying colums for external          */
+    /* TT_IA_PlanPer        output temp-table                                 */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus14.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piPeriodType,
+                      piYear,
+                      pcColumnList,
+                      output table TT_IA_PlanPer by-reference"
+      &NoWaitState = "yes"
+    }
+
+  end method. /* CalculatePlanPeriodValues */
+
+
+  method public void CheckSelectedStatisticViewColumnForGraphic
+    ( buffer pbIA_AnsSpalte for IA_AnsSpalte ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* Check the selected analysis column for the graphic                     */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* buffer pbIA_AnsSpalte    current analysis column                       */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    /* Variables -------------------------------------------------------------*/
+    /* iCounter   counter                                                     */
+    /*------------------------------------------------------------------------*/
+
+    define variable iCounter as integer no-undo.
+
+    define buffer bIA_AnsSpalte for IA_AnsSpalte.
+
+    for each bIA_AnsSpalte
+      where bIA_AnsSpalte.Firma             = pbIA_AnsSpalte.Firma
+        and bIA_AnsSpalte.AuswArt           = pbIA_AnsSpalte.AuswArt
+        and bIA_AnsSpalte.AnsichtsArt       = pbIA_AnsSpalte.AnsichtsArt 
+        and bIA_AnsSpalte.Variante          = pbIA_AnsSpalte.Variante
+        and bIA_AnsSpalte.isGraphicRelevant = yes
+        and bIA_AnsSpalte.SpaltenCode      <> pbIA_AnsSpalte.SpaltenCode
+      no-lock:
+
+      iCounter = iCounter + 1.
+
+    end.
+
+    if iCounter >= {&pa_IA_GraphicMaxStatisticalViewColumns} then
+      adm.method.cls.DMCMessageSvc:prpoInstance:showError
+        ('iatrg00007':U,
+         string(pbIA_AnsSpalte.Position),
+         string(pbIA_AnsSpalte.Variante),
+         pbIA_AnsSpalte.AuswArt,
+         '{&pa_IA_GraphicMaxStatisticalViewColumns}':U).
+
+  end method. /* CheckSelectedStatisticViewColumnForGraphic */
+
+
+  method public void CreateAnalysisDataSumTT
+    (              pcCompany               as character,
+                   pcLanguage              as character,
+                   plTotalAmount           as logical,
+                   pcAnalysisCategory      as character,
+                   piVariant               as integer,
+                   pcEvalType              as character,
+                   piPeriodType            as integer,
+                   piYear                  as integer,
+                   piStartPeriod           as integer,
+                   piEndPeriod             as integer,
+            output opcHeader               as character,
+            output table TT_B_Druckzeile,
+            output table TT_IA_Wert,
+            output table TT_IA_Spalte,
+      input-output table TT_IA_Summenwert ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* creates the analysis data sum temp-tables for report printing          */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcCompany            i   company id                                    */
+    /* pcLanguage           i   language                                      */
+    /* plTotalAmount        i   total amount                                  */
+    /* pcAnalysisCategory   i   analysis category                             */
+    /* piVariant            i   variant                                       */
+    /* pcEvalType           i   evaluation type                               */
+    /* piPeriodType         i   period type                                   */
+    /* piYear               i   year                                          */
+    /* piStartPeriod        i   start period                                  */
+    /* piEndPeriod          i   end period                                    */
+    /* opcHeader            o   header id                                     */
+    /* table TT_B_Druckzeile    output temp-table                             */
+    /* table TT_IA_Wert         output temp-table                             */
+    /* table TT_IA_Spalte       output temp-table                             */
+    /* table TT_IA_Summenwert   input-output temp-table                       */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+    define variable oStatisticsSvr as class info.aus.cls.IACStatisticsAppSvo no-undo.
+    define variable iFYBegin       as integer no-undo.
+
+    oStatisticsSvr = info.aus.cls.IACStatisticsAppSvo:create().
+
+    empty temp-table TT_B_Druckzeile.
+    empty temp-table TT_IA_Wert.
+
+    /* korrigiere ggf. die EndPeriode */
+
+    assign
+      piEndPeriod = min(piEndPeriod,
+                        {fnarg
+                          pa_iCalYearLastCPer
+                          "today,
+                           piPeriodType"
+                         })
+      iFYBegin    = oStatisticsSvr:iFirstMonthOfStatisticsYear(pcCompany)
+      .
+
+    /*-----------------------------------------------------------------------*/
+    /* Verarbeitung                                                          */
+    /*-----------------------------------------------------------------------*/
+
+    /* führe die Initialisierung durch */
+
+    oStatisticsSvr:initializePrint( pcCompany,
+                                    pcLanguage,
+                                    pcAnalysisCategory,
+                                    piVariant,
+                                    iFYBegin,
+                                    piPeriodType,
+                                    yes,
+                                    pcEvalType).
+
+    if not can-find(first TT_IA_Spalte) then
+
+      oStatisticsSvr:createColumnTT(pcCompany,
+                                    pcLanguage,
+                                    pcAnalysisCategory,
+                                    piVariant,
+                                    pcEvalType,
+                                    input-output table TT_IA_Spalte by-reference).
+
+    /* Übertrage die Summenwerte in das "normale" Berechnungs-TT */
+
+    for each TT_IA_Summenwert
+      where TT_IA_Summenwert.AuswArt   = pcAnalysisCategory
+        and TT_IA_Summenwert.SummenTyp = plTotalAmount
+      on error  undo, throw:
+
+      create TT_IA_Wert.
+      {buffer-copy
+         TT_IA_Summenwert
+         to TT_IA_Wert}
+
+      TT_IA_Summenwert.Wert = 0. /* Summierung zurücksetzen */
+
+    end.
+
+    /* errechne alle abhängigen Werte */
+
+    oStatisticsSvr:calculateCellTT ( piYear,
+                                     piStartPeriod,
+                                     piEndPeriod,
+                                     oStatisticsSvr:prpcPrintColumnsList,
+                                     input-output table TT_IA_Wert by-reference).
+
+    /*-----------------------------------------------------------------------*/
+    /* erzeuge jetzt die Ausgabezeilen                                       */
+    /*-----------------------------------------------------------------------*/
+
+    oStatisticsSvr:createPrintLines( pcCompany,
+                                     pcEvalType,
+                                     piPeriodType,
+                                     piStartPeriod,
+                                     piYear,
+                                     yes,
+                                     no,
+                                     input-output table TT_B_Druckzeile by-reference,
+                                     input-output table TT_IA_Wert      by-reference).
+
+    opcHeader = oStatisticsSvr:prpcPrintHeader.
+
+  end method. /* CreateAnalysisDataSumTT */
+
+
+  method public void CreateAnalysisDataTT
+    (              pcCompany               as character,
+                   pcLanguage              as character,
+                   pcSBM_ProfitCenter_ID   as character,
+                   pcAnalysisCategory      as character,
+                   piVariant               as integer,
+                   pcEvalType              as character,
+                   pcKey1                  as character,
+                   pcKey2                  as character,
+                   piPeriodType            as integer,
+                   piYear                  as integer,
+                   piStartPeriod           as integer,
+                   piEndPeriod             as integer,
+            output opcHeader               as character,
+            output table TT_B_Druckzeile,
+            output table TT_IA_Wert,
+      input-output table TT_IA_Spalte,
+      input-output table TT_IA_Summenwert ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* creates the analysis data temp-tables for report printing              */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcCompany              i company id                                    */
+    /* pcLanguage             i language                                      */
+    /* pcSBM_ProfitCenter_ID  i profit center                                 */
+    /* pcAnalysisCategory     i analysis category                             */
+    /* piVariant              i variant                                       */
+    /* pcEvalType             i evaluation type                               */
+    /* pcKey1                 i key 1                                         */
+    /* pcKey2                 i key 2                                         */
+    /* piPeriodType           i period type                                   */
+    /* piYear                 i year                                          */
+    /* piStartPeriod          i start period                                  */
+    /* piEndPeriod            i end period                                    */
+    /* opcHeader              o header id                                     */
+    /* table TT_B_Druckzeile    output temp-table                             */
+    /* table TT_IA_Wert         output temp-table                             */
+    /* table TT_IA_Spalte       input-output temp-table                       */
+    /* table TT_IA_Summenwert   input-output temp-table                       */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+    define variable oStatisticsSvr as   class info.aus.cls.IACStatisticsAppSvo no-undo.
+    define variable lTotal         as   logical no-undo.
+    define variable iFYBegin       as   integer no-undo.
+    define variable iCounter       as   integer no-undo.
+
+    empty temp-table TT_B_Druckzeile.
+    empty temp-table TT_IA_Wert.
+
+    oStatisticsSvr = info.aus.cls.IACStatisticsAppSvo:create().
+
+    /* korrigiere ggf. die EndPeriode */
+
+    assign
+      piEndPeriod = min(piEndPeriod,{fnarg
+                                      pa_iCalYearLastCPer
+                                      "today,
+                                       piPeriodType"
+                                     })
+      iFYBegin    = oStatisticsSvr:iFirstMonthOfStatisticsYear(pcCompany)
+      .
+
+    /* führe die Initialisierung der lokalen TT & globaler Variabler durch */
+
+    oStatisticsSvr:initializePrint(pcCompany,
+                                   pcLanguage,
+                                   pcAnalysisCategory,
+                                   piVariant,
+                                   iFYBegin,
+                                   piPeriodType,
+                                   yes,
+                                   pcEvalType).
+
+    oStatisticsSvr:createColumnTT(pcCompany,
+                                  pcLanguage,
+                                  pcAnalysisCategory,
+                                  piVariant,
+                                  pcEvalType,
+                                  input-output table TT_IA_Spalte by-reference).
+
+    /* fülle die Grundwerte des aktuellen Jahres */
+
+    if oStatisticsSvr:prpcPrintColumnsListExternal > '':U
+       or oStatisticsSvr:prpcPrintColumnsListInternal > '':U then
+
+       oStatisticsSvr:createCellTT (pcCompany,
+                                    pcSBM_ProfitCenter_ID,
+                                    pcAnalysisCategory,
+                                    pcKey1,
+                                    pcKey2,
+                                    piPeriodType,
+                                    piYear,
+                                    piStartPeriod,
+                                    piEndPeriod,
+                                    oStatisticsSvr:iFirstMonthOfStatisticsYear(pcCompany),
+                                    oStatisticsSvr:prpcPrintColumnsListExternal,
+                                    oStatisticsSvr:prpcPrintColumnsListInternal,
+                                    input-output table TT_IA_Wert by-reference).
+
+    /* fülle die Grundwerte des Vorjahres */
+
+    if oStatisticsSvr:prpcPrintColumnsListYBExternal    > '':U
+       or oStatisticsSvr:prpcPrintColumnsListYBInternal > '':U then do:
+
+       oStatisticsSvr:createCellTT (pcCompany,
+                                    pcSBM_ProfitCenter_ID,
+                                    pcAnalysisCategory,
+                                    pcKey1,
+                                    pcKey2,
+                                    piPeriodType,
+                                    piYear - 1,
+                                    piStartPeriod,
+                                    piEndPeriod,
+                                    oStatisticsSvr:iFirstMonthOfStatisticsYear(pcCompany),
+                                    oStatisticsSvr:prpcPrintColumnsListYBExternal,
+                                    oStatisticsSvr:prpcPrintColumnsListYBInternal,
+                                    input-output table TT_IA_Wert by-reference).
+
+      oStatisticsSvr:calculateCellTT(piYear - 1,
+                                     piStartPeriod,
+                                     piEndPeriod,
+                                     oStatisticsSvr:prpcPrintColumnsListYBExternal
+                                     + ',':U
+                                     + oStatisticsSvr:prpcPrintColumnsListYBInternal,
+                                     input-output table TT_IA_Wert by-reference).
+
+    end.
+
+    /* errechne alle abhängigen Werte */
+
+    oStatisticsSvr:calculateCellTT (piYear,
+                                    piStartPeriod,
+                                    piEndPeriod,
+                                    oStatisticsSvr:prpcPrintColumnsList,
+                                    input-output table TT_IA_Wert by-reference).
+
+    /* Summen nur bilden, wenn der Schlüssel einstufig ist.                   */
+    /* Wird Artikel mit Variante übergeben, so darf dies nicht kummuliert     */
+    /* werden.                                                                */
+
+    if     (   num-entries(pcKey1, {&PA-DELIMITER3}) <= 1
+            or not can-do(oStatisticsSvr:prpcVariantKeyAnalysisCategory1,pcAnalysisCategory))
+       and (   num-entries(pcKey2, {&PA-DELIMITER3}) <= 1
+            or not can-do(oStatisticsSvr:prpcVariantKeyAnalysisCategory2,pcAnalysisCategory)) then
+
+      /* Bilde sofort die Summen über alle ermittelten Werte                    */
+      /* Dabei bei Verdichtungsstrukturen immer nur die Basisebene kummulieren  */
+
+      if    not can-do({&PA_IA_VERDICHTETE_STATISTIKEN},pcAnalysisCategory)
+         or length(pcKey2) >= oStatisticsSvr:iBasicKeyLength(pcAnalysisCategory,oStatisticsSvr:prpcRollup2,oStatisticsSvr:prpcRollupBasic2) then
+      do:
+
+        lTotal =    not can-do({&PA_IA_VERDICHTETE_STATISTIKEN},pcAnalysisCategory)
+                 or length(pcKey1) >= oStatisticsSvr:iBasicKeyLength(pcAnalysisCategory,oStatisticsSvr:prpcRollup1,oStatisticsSvr:prpcRollupBasic1).
+
+        for each TT_IA_Wert
+          where TT_IA_Wert.Periode < 998
+          on error  undo, throw:
+
+          /* Gesamtsumme                                                        */
+          /* Die Gesamtsumme wird immer nur auf Basis des Grundschlüssels ge-   */
+          /* bildet, die Gruppensumme muss dagegen auch bei verdichteten Kombi- */
+          /* statistiken für jede Ebene des ersten Schlüssels gebildet werden   */
+
+          do iCounter = 0 to (if lTotal = yes then
+                                1
+                              else
+                                0):
+
+            find TT_IA_Summenwert
+              where TT_IA_Summenwert.AuswArt     = pcAnalysisCategory
+                and TT_IA_Summenwert.SpaltenCode = TT_IA_Wert.SpaltenCode
+                and TT_IA_Summenwert.SummenTyp   = (iCounter = 1)
+                and TT_IA_Summenwert.Jahr        = TT_IA_Wert.Jahr
+                and TT_IA_Summenwert.Periode     = TT_IA_Wert.Periode
+              no-error.
+
+            if not available TT_IA_Summenwert then
+            do:
+
+              create TT_IA_Summenwert.
+              assign
+                TT_IA_Summenwert.AuswArt     = pcAnalysisCategory
+                TT_IA_Summenwert.SpaltenCode = TT_IA_Wert.SpaltenCode
+                TT_IA_Summenwert.SummenTyp   = (iCounter = 1)
+                TT_IA_Summenwert.Jahr        = TT_IA_Wert.Jahr
+                TT_IA_Summenwert.Periode     = TT_IA_Wert.Periode
+                TT_IA_Summenwert.intern      = TT_IA_Wert.intern
+                .
+
+            end.
+
+            TT_IA_Summenwert.Wert = TT_IA_Summenwert.Wert + TT_IA_Wert.Wert.
+
+          end.  /* do iCounter = 0 to */
+
+        end. /* for each TT_IA_Wert */
+
+      end. /* if not can-do({&PA_IA_VERDICHTETE_STATISTIKEN},pcAnalysisCategory) */
+
+    /*-----------------------------------------------------------------------*/
+    /* erzeuge jetzt die Ausgabezeilen                                       */
+    /*-----------------------------------------------------------------------*/
+
+    oStatisticsSvr:createPrintLines(pcCompany,
+                                    pcEvalType,
+                                    piPeriodType,
+                                    piStartPeriod,
+                                    piYear,
+                                    yes,
+                                    no,
+                                    input-output table TT_B_Druckzeile by-reference,
+                                    input-output table TT_IA_Wert      by-reference).
+
+    opcHeader = oStatisticsSvr:prpcPrintHeader.
+
+  end method. /* CreateAnalysisDataTT */
+
+
+  method public void createAnalysisHeaderGroupingLL
+    (              pcCompany as character,
+                   pcEvalType as character,
+                   piPeriodType as integer,
+                   pcKey1 as character,
+                   pcKey1Desc as character,
+                   pcKey2_min as character,
+                   pcKey2_max as character,
+                   pcOwning_Obj as character,
+                   pcSortCase0 as character,
+                   pcSortCase1 as character,
+                   pcSortCase2 as character,
+                   pcSortCase3 as character,
+                   pcHeaderLabel as character,
+      input-output iopiCounter as integer,
+      input-output dataset for dsIA_AnalysisValues-P):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* creates ttIA_AnalysisHead-P records for statistics reports in L&L      */
+    /* (List & Label) for 2nd grouping level                                  */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcCompany              i company id                                    */
+    /* pcEvalType             i evaluation type                               */
+    /* piPeriodType           i period type                                   */
+    /* pcKey1                 i key 1                                         */
+    /* pcKey1Desc             i description of key 1                          */
+    /* pcKey2_min             i minimum value of key 2                        */
+    /* pcKey2_max             i maximum value of key 2                        */
+    /* pcOwning_Obj           i object id                                     */
+    /* pcSortCase0            i sort case 0                                   */
+    /* pcSortCase1            i sort case 1                                   */
+    /* pcSortCase2            i sort case 2                                   */
+    /* pcSortCase3            i sort case 3                                   */
+    /* pcHeaderLabel          i header label                                  */
+    /* iopiCounter           io internal counter                              */
+    /* dsIA_AnalysisValues-P    input-output dataset                          */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+    define variable cKey2           as  character       no-undo.
+    define variable cKey2Desc       as  character       no-undo.
+
+    define buffer bIA_Statistik     for IA_Statistik.
+    define buffer bS_Artikel        for S_Artikel.
+    define buffer bS_ArtikelSpr     for S_ArtikelSpr.
+    define buffer bS_Sparte         for S_Sparte.
+    define buffer bS_SparteSpr      for S_SparteSpr.
+    define buffer bS_ArtGruppe      for S_ArtGruppe.
+    define buffer bS_ArtGruppeSpr   for S_ArtGruppeSpr.
+    define buffer bS_AuftragsArt    for S_AuftragsArt.
+    define buffer bS_AuftragsArtSpr for S_AuftragsArtSpr.
+    define buffer bS_ProdGruppe     for S_ProdGruppe.
+    define buffer bS_ProdGruppeSpr  for S_ProdGruppeSpr.
+    define buffer bS_Branche        for S_Branche.
+    define buffer bS_BrancheSpr     for S_BrancheSpr.
+    define buffer bS_Kunde          for S_Kunde.
+    define buffer bS_Adresse        for S_Adresse.
+    define buffer bS_Region         for S_Region.
+    define buffer bS_RegionSpr      for S_RegionSpr.
+    define buffer bttIA_Filter-P    for temp-table ttIA_Filter-P.
+
+    &IF "{&pa_S_Varianten}" = "1" &THEN
+    define buffer bS_ArtVar         for S_ArtVar.
+    define buffer bS_ArtVarSpr      for S_ArtVarSpr.
+    &ENDIF
+
+    do for bS_Artikel, bS_Sparte, bS_ArtGruppe, bS_AuftragsArt, bS_ProdGruppe, bS_Branche, bS_Kunde, bS_Region:
+
+      find first bttIA_Filter-P.
+
+      for each bIA_Statistik   /* code checked by Dworschak_J 03.01.2018 */
+        fields (Schluessel_1 Schluessel_2)
+        where bIA_Statistik.Firma               = pcCompany
+          and bIA_Statistik.SBM_Profitcenter_ID = bttIA_Filter-P.Profitcenter_var
+          and bIA_Statistik.AuswArt             = pcEvalType
+          and bIA_Statistik.Periodentyp         = 0
+          and bIA_Statistik.Jahr                = 0
+          and bIA_Statistik.Periode             = 0
+          and bIA_Statistik.Schluessel_1        = pcKey1
+          and bIA_Statistik.Schluessel_2        >= pcKey2_min
+          and bIA_Statistik.Schluessel_2        <= pcKey2_max
+          and (can-find (first IA_Statistik
+                           where IA_Statistik.Firma               = bIA_Statistik.Firma
+                             and IA_Statistik.SBM_Profitcenter_ID = bIA_Statistik.SBM_ProfitCenter_ID
+                             and IA_Statistik.AuswArt             = bIA_Statistik.AuswArt
+                             and IA_Statistik.Schluessel_1        = bIA_Statistik.Schluessel_1
+                             and IA_Statistik.Schluessel_2        = bIA_Statistik.Schluessel_2
+                             and IA_Statistik.Periodentyp         = piPeriodType
+                             and IA_Statistik.Jahr                = bttIA_Filter-P.Year_var)
+             &IF "{&PA_IA_GJSTATISTIK}" = "1":U &THEN
+               or can-find (first IA_Statistik
+                              where IA_Statistik.Firma               = bIA_Statistik.Firma
+                                and IA_Statistik.SBM_Profitcenter_ID = bIA_Statistik.SBM_ProfitCenter_ID
+                                and IA_Statistik.AuswArt             = bIA_Statistik.AuswArt
+                                and IA_Statistik.Schluessel_1        = bIA_Statistik.Schluessel_1
+                                and IA_Statistik.Schluessel_2        = bIA_Statistik.Schluessel_2
+                                and IA_Statistik.Periodentyp         = piPeriodType
+                                and IA_Statistik.Jahr                = (bttIA_Filter-P.Year_var + 1))
+             &ENDIF
+               or can-find (first IA_Statistik
+                              where IA_Statistik.Firma               = bIA_Statistik.Firma
+                                and IA_Statistik.SBM_Profitcenter_ID = bIA_Statistik.SBM_ProfitCenter_ID
+                                and IA_Statistik.AuswArt             = bIA_Statistik.AuswArt
+                                and IA_Statistik.Schluessel_1        = bIA_Statistik.Schluessel_1
+                                and IA_Statistik.Schluessel_2        = bIA_Statistik.Schluessel_2
+                                and IA_Statistik.Periodentyp         = piPeriodType
+                                and IA_Statistik.Jahr                = (bttIA_Filter-P.Year_var - 1)))
+        no-lock
+        use-index Jahr
+        break by bIA_Statistik.Schluessel_2:
+
+        cKey2 = bIA_Statistik.Schluessel_2.
+
+        if first-of(bIA_Statistik.Schluessel_2) then
+        do:
+
+          if can-do('002,021,033,052,074,141':U,pcEvalType) then    /* part */
+          do:
+
+            if   not available bS_Artikel
+              or bS_Artikel.Artikel <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_Artikel
+                where bS_Artikel.Firma          = {firma/sartikel.fir pcCompany}
+                  and bS_Artikel.Artikel        = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                  and (   bttIA_Filter-P.PartArchived_var = yes
+                       or bS_Artikel.archiviert = no)
+                no-lock no-error.
+
+            if    available bS_Artikel
+              and bS_Artikel.Artikel = bIA_Statistik.Schluessel_2 then
+            do:
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_ArtikelSpr"
+                 &Selekt  = "where bS_ArtikelSpr.Firma   = bS_Artikel.Firma
+                               and bS_ArtikelSpr.Artikel = bS_Artikel.Artikel"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_ArtikelSpr.Bezeichnung[1] + ' ':U + bS_ArtikelSpr.Bezeichnung[2].
+
+            end.  /* if available bS_Artikel */
+            else
+
+              next.
+
+          end.  /* if can-do('002,021,033,052,074,141':U,pcEvalType) */
+
+          if can-do('003,031,041,072,146':U,pcEvalType) then    /* business unit */
+          do:
+
+            if   not available bS_Sparte
+              or bS_Sparte.Sparte <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_Sparte
+                where bS_Sparte.Firma         = {firma/ssparte.fir pcCompany}
+                  and bS_Sparte.Sparte        = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                no-lock no-error.
+
+            if    available bS_Sparte
+              and bS_Sparte.Sparte = bIA_Statistik.Schluessel_2 then
+            do:
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_SparteSpr"
+                 &Selekt  = "where bS_SparteSpr.Firma  = bS_Sparte.Firma
+                               and bS_SparteSpr.Sparte = bS_Sparte.Sparte"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_SparteSpr.Bezeichnung.
+
+            end.  /* if available bS_Sparte */
+            else
+
+              next.
+
+          end.  /* if can-do('003,031,041,072,146':U,pcEvalType) */
+
+          if can-do('004,032,042,051,073,086,111,121,142':U,pcEvalType) then    /* product line */
+          do:
+
+            if   not available bS_ArtGruppe
+              or bS_ArtGruppe.ArtikelGruppe <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_ArtGruppe
+                where bS_ArtGruppe.Firma         = {firma/sartgrp.fir pcCompany}
+                  and bS_ArtGruppe.ArtikelGruppe = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                no-lock no-error.
+
+            if    available bS_ArtGruppe
+              and bS_ArtGruppe.ArtikelGruppe = bIA_Statistik.Schluessel_2 then
+            do:
+
+              if pcEvalType = '004':U
+                and not (    bS_ArtGruppe.Suchbegriff >= bttIA_Filter-P.ProdLineSearchTerm_min
+                         and bS_ArtGruppe.Suchbegriff <= bttIA_Filter-P.ProdLineSearchTerm_max
+                         and bS_ArtGruppe.Selektion   >= bttIA_Filter-P.ProdLineSelection_min
+                         and bS_ArtGruppe.Selektion   <= bttIA_Filter-P.ProdLineSelection_max) then
+                    next.
+
+              if can-do('032,042,051,073,086,111,121,142':U,pcEvalType)
+                and not (    bS_ArtGruppe.Suchbegriff >= bttIA_Filter-P.SearchTerm_min
+                         and bS_ArtGruppe.Suchbegriff <= bttIA_Filter-P.SearchTerm_max
+                         and bS_ArtGruppe.Selektion   >= bttIA_Filter-P.Selection_min
+                         and bS_ArtGruppe.Selektion   <= bttIA_Filter-P.Selection_max) then
+                    next.
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_ArtGruppeSpr"
+                 &Selekt  = "where bS_ArtGruppeSpr.Firma         = bS_ArtGruppe.Firma
+                               and bS_ArtGruppeSpr.ArtikelGruppe = bS_ArtGruppe.ArtikelGruppe"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_ArtGruppeSpr.Bezeichnung.
+
+            end.  /* if available bS_ArtGruppe */
+            else
+
+              next.
+
+          end.  /* if can-do('004,032,042,051,073,086,111,121,142':U,pcEvalType) */
+
+          if can-do('005':U,pcEvalType) then    /* order type */
+          do:
+
+            if   not available bS_AuftragsArt
+              or bS_AuftragsArt.Auftragsart <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_AuftragsArt
+                where bS_AuftragsArt.Firma       = {firma/saufart.fir pcCompany}
+                  and bS_AuftragsArt.Auftragsart = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                no-lock no-error.
+
+            if    available bS_AuftragsArt
+              and bS_AuftragsArt.Auftragsart = bIA_Statistik.Schluessel_2 then
+            do:
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_AuftragsArtSpr"
+                 &Selekt  = "where bS_AuftragsArtSpr.Firma       = bS_AuftragsArt.Firma
+                               and bS_AuftragsArtSpr.Auftragsart = bS_AuftragsArt.Auftragsart"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_AuftragsArtSpr.Bezeichnung.
+
+            end.  /* if available bS_AuftragsArt */
+            else
+
+              next.
+
+          end.  /* if can-do('005':U,pcEvalType) */
+
+          if can-do('025':U,pcEvalType) then    /* product group */
+          do:
+
+            if   not available bS_ProdGruppe
+              or bS_ProdGruppe.Produktgruppe <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_ProdGruppe
+                where bS_ProdGruppe.Firma         = {firma/s_progr.fir pcCompany}
+                  and bS_ProdGruppe.Konto         = integer(bIA_Statistik.Schluessel_1)
+                  and bS_ProdGruppe.Produktgruppe = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                no-lock no-error.
+
+            if    available bS_ProdGruppe
+              and bS_ProdGruppe.Produktgruppe = bIA_Statistik.Schluessel_2 then
+            do:
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_ProdGruppeSpr"
+                 &Selekt  = "where bS_ProdGruppeSpr.Firma         = bS_ProdGruppe.Firma
+                               and bS_ProdGruppeSpr.Konto         = bS_ProdGruppe.Konto
+                               and bS_ProdGruppeSpr.Produktgruppe = bS_ProdGruppe.Produktgruppe"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_ProdGruppeSpr.Bezeichnung.
+
+            end.  /* if available bS_ProdGruppe */
+            else
+
+              next.
+
+          end.  /* if can-do('025':U,pcEvalType) */
+
+          if can-do('071,145':U,pcEvalType) then    /* industry */
+          do:
+
+            if   not available bS_Branche
+              or bS_Branche.Branche <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_Branche
+                where bS_Branche.Firma   = {firma/sbranche.fir pcCompany}
+                  and bS_Branche.Branche = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                no-lock no-error.
+
+            if    available bS_Branche
+              and bS_Branche.Branche = bIA_Statistik.Schluessel_2 then
+            do:
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_BrancheSpr"
+                 &Selekt  = "where bS_BrancheSpr.Firma   = bS_Branche.Firma
+                               and bS_BrancheSpr.Branche = bS_Branche.Branche"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_BrancheSpr.Bezeichnung.
+
+            end.  /* if available bS_Branche */
+            else
+
+              next.
+
+          end.  /* if can-do('071,145':U,pcEvalType) */
+
+          if can-do('143':U,pcEvalType) then    /* customer */
+          do:
+
+            if   not available bS_Kunde
+              or bS_Kunde.Kunde <> integer(entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})) then
+
+              find bS_Kunde
+                where bS_Kunde.Firma = {firma/s_kunde.fir pcCompany}
+                  and bS_Kunde.Kunde = integer(entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}))
+                no-lock no-error.
+
+            if    available bS_Kunde
+              and bS_Kunde.Kunde = integer(bIA_Statistik.Schluessel_2) then
+            do:
+
+              find bS_Adresse
+                where bS_Adresse.Firma    = {firma/s_adres.fir pcCompany}
+                  and bS_Adresse.AdressNr = bS_Kunde.AdressNr
+                no-lock.
+
+              cKey2Desc = bS_Adresse.Name1.
+
+            end.  /* if available bS_Kunde */
+            else
+
+              next.
+
+          end.  /* if can-do('143':U,pcEvalType) */
+
+          if can-do('144':U,pcEvalType) then    /* region */
+          do:
+
+            if   not available bS_Region
+              or bS_Region.Region <> entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3}) then
+
+              find bS_Region
+                where bS_Region.Firma  = {firma/sregion.fir pcCompany}
+                  and bS_Region.Region = entry(1,bIA_Statistik.Schluessel_2,{&PA-DELIMITER3})
+                no-lock no-error.
+
+            if    available bS_Region
+              and bS_Region.Region = bIA_Statistik.Schluessel_2 then
+            do:
+
+              {adm/incl/d__spr00.if
+                 &Tabelle = "bS_RegionSpr"
+                 &Selekt  = "where bS_RegionSpr.Firma  = bS_Region.Firma
+                               and bS_RegionSpr.Region = bS_Region.Region"
+                 &Sprache = "pACConnectionSvc:prpcLanguage"
+              }
+
+              cKey2Desc = bS_RegionSpr.Bezeichnung.
+
+            end.  /* if available bS_Region */
+            else
+
+              next.
+
+          end.  /* if can-do('144':U,pcEvalType) */
+
+          this-object:createAnalysisHeaderLL(             pcCompany,
+                                                          pcEvalType,
+                                                          piPeriodType,
+                                                          pcKey1,
+                                                          pcKey1Desc,
+                                                          cKey2,
+                                                          cKey2Desc,
+                                                          pcOwning_Obj,
+                                                          pcSortCase0,
+                                                          pcSortCase1,
+                                                          pcSortCase2,
+                                                          pcSortCase3,
+                                                          1,    /* Header Type */
+                                                          pcHeaderLabel,
+                                             input-output iopiCounter,
+                                             input-output dataset dsIA_AnalysisValues-P by-reference).
+
+          &IF "{&pa_S_Varianten}" = "1" &THEN
+
+            if    available bS_Artikel
+              and bS_Artikel.Artikel = bIA_Statistik.Schluessel_2 then
+            do:
+
+              if bS_Artikel.ArtVarTyp <> 0 then
+
+                for each bS_ArtVar
+                  where bS_ArtVar.ArtVarTyp = bS_Artikel.ArtVarTyp
+                  no-lock:
+
+                  {adm/incl/d__spr00.if
+                    &Tabelle  = "bS_ArtVarSpr"
+                    &Selekt   = "where bS_ArtVarSpr.ArtVarTyp = bS_ArtVar.ArtVarTyp
+                                   and bS_ArtVarSpr.ArtVar    = bS_ArtVar.ArtVar"
+                    &Sprache  = "pACConnectionSvc:prpcLanguage"
+                  }
+
+                  assign
+                    cKey2     =   {stamm/incl/s_artike.sl &Tabelle = "bS_Artikel"}
+                                + {&PA-DELIMITER3}
+                                + bS_ArtVar.ArtVar
+                    cKey2Desc = bS_ArtVarSpr.Bezeichnung
+                    .
+
+                  this-object:createAnalysisHeaderLL(             pcCompany,
+                                                                  pcEvalType,
+                                                                  piPeriodType,
+                                                                  pcKey1,
+                                                                  pcKey1Desc,
+                                                                  cKey2,
+                                                                  cKey2Desc,
+                                                                  pcOwning_Obj,
+                                                                  pcSortCase0,
+                                                                  pcSortCase1,
+                                                                  pcSortCase2,
+                                                                  pcSortCase3,
+                                                                  1,    /* Header Type */
+                                                                  pcHeaderLabel,
+                                                     input-output iopiCounter,
+                                                     input-output dataset dsIA_AnalysisValues-P by-reference).
+
+                end. /* for each bS_ArtVar */
+
+            end.  /* if    available bS_Artikel */
+
+          &ENDIF  /* pa_S_Varianten */
+
+        end. /* if first-of(IA_Statistik.Schluessel_2) */
+
+        /* create sum header on last record of grouping field 2 */
+
+        if last(bIA_Statistik.Schluessel_2)
+          and not can-do('141':U,pcEvalType) then
+
+          this-object:createAnalysisHeaderLL(             pcCompany,
+                                                          pcEvalType,
+                                                          piPeriodType,
+                                                          pcKey1,
+                                                          pcKey1Desc,
+                                                          '':U,
+                                                          '':U,
+                                                          pcOwning_Obj,
+                                                          pcSortCase0,
+                                                          pcSortCase1,
+                                                          pcSortCase2,
+                                                          pcSortCase3,
+                                                          2,    /* Header Type */
+                                                          'Zwischensumme':U,
+                                             input-output iopiCounter,
+                                             input-output dataset dsIA_AnalysisValues-P by-reference).
+
+      end. /* for each bIA_Statistik */
+
+    end.  /* do for bS_Artikel: */
+
+  end method. /* createAnalysisHeaderGroupingLL */
+
+
+  method public void createAnalysisHeaderLL
+    (              pcCompany as character,
+                   pcEvalType as character,
+                   piPeriodType as integer,
+                   pcKey1 as character,
+                   pcKey1Desc as character,
+                   pcKey2 as character,
+                   pcKey2Desc as character,
+                   pcOwning_Obj as character,
+                   pcSortCase0 as character,
+                   pcSortCase1 as character,
+                   pcSortCase2 as character,
+                   pcSortCase3 as character,
+                   piHeaderType as integer,
+                   pcHeaderLabel as character,
+      input-output iopiCounter as integer,
+      input-output dataset for dsIA_AnalysisValues-P):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* creates ttIA_AnalysisHead-P records for statistics reports in L&L      */
+    /* (List & Label)                                                         */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcCompany              i company id                                    */
+    /* pcEvalType             i evaluation type                               */
+    /* piPeriodType           i period type                                   */
+    /* pcKey1                 i key 1                                         */
+    /* pcKey1Desc             i description of key 1                          */
+    /* pcKey2                 i key 2                                         */
+    /* pcKey2Desc             i description of key 2                          */
+    /* pcOwning_Obj           i object id                                     */
+    /* pcSortCase0            i sort case 0                                   */
+    /* pcSortCase1            i sort case 1                                   */
+    /* pcSortCase2            i sort case 2                                   */
+    /* pcSortCase3            i sort case 3                                   */
+    /* piHeaderType           i header type                                   */
+    /* pcHeaderLabel          i header label                                  */
+    /* iopiCounter           io internal counter                              */
+    /* dsIA_AnalysisValues-P    input-output dataset                          */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+    define variable oStatisticsSvo as class info.aus.cls.IACStatisticsPrintSvo no-undo.
+
+    define buffer bttIA_AnalysisHead-P for temp-table ttIA_AnalysisHead-P.
+    define buffer bttIA_Filter-P       for temp-table ttIA_Filter-P.
+
+    oStatisticsSvo = info.aus.cls.IACStatisticsPrintSvo:create().
+
+    find first bttIA_Filter-P.
+
+    if   piHeaderType > 1
+      or oStatisticsSvo:lStatisticsPrintValuesAvailable(bttIA_Filter-P.Profitcenter_var,
+                                                        pcEvalType,
+                                                        pcKey1,
+                                                        pcKey2,
+                                                        piPeriodType,
+                                                        bttIA_Filter-P.Year_var,
+                                                        bttIA_Filter-P.Period_min,
+                                                        bttIA_Filter-P.Period_max) then
+    do:
+
+      iopiCounter = iopiCounter + 1.
+
+      create bttIA_AnalysisHead-P.
+
+      assign
+        bttIA_AnalysisHead-P.Company       = pcCompany
+        bttIA_AnalysisHead-P.HeadFieldDesc = pcHeaderLabel
+        bttIA_AnalysisHead-P.MasterKeyID   = pcKey1
+        bttIA_AnalysisHead-P.EvalType      = pcEvalType
+        bttIA_AnalysisHead-P.DisplaySeq    = iopiCounter
+        bttIA_AnalysisHead-P.isSum         = (piHeaderType = 2)
+        .
+
+      if piHeaderType < 3 then
+
+        assign
+          bttIA_AnalysisHead-P.MasterKeyDesc    = pcKey1Desc
+          bttIA_AnalysisHead-P.SecondaryKeyID   = pcKey2
+          bttIA_AnalysisHead-P.SecondaryKeyDesc = pcKey2Desc
+          .
+
+      if piHeaderType = 3 then
+
+        assign
+          bttIA_AnalysisHead-P.Owning_Obj    = 'Gesamtsumme':U
+          bttIA_AnalysisHead-P.SortCase0     = 'zzzzzzzzzzzz':U
+          bttIA_AnalysisHead-P.SortCase1     = 'zzzzzzzzzzzz':U
+          bttIA_AnalysisHead-P.SortCase2     = 'zzzzzzzzzzzz':U
+          bttIA_AnalysisHead-P.SortCase3     = 'zzzzzzzzzzzz':U
+          .
+
+      else
+
+        assign
+          bttIA_AnalysisHead-P.Owning_Obj    = pcOwning_Obj
+          bttIA_AnalysisHead-P.SortCase0     = pcSortCase0
+          bttIA_AnalysisHead-P.SortCase1     = pcSortCase1
+          bttIA_AnalysisHead-P.SortCase2     = pcSortCase2
+          bttIA_AnalysisHead-P.SortCase3     = pcSortCase3
+          .
+
+      validate bttIA_AnalysisHead-P.
+
+    end. /* if   lStatisticsPrintValueAvailable (gbttIA_Filter-P.Profitcenter_var, */
+
+  end method. /* createAnalysisHeaderLL */
+
+
+
+  method public void CreateCrossTableLL
+    (             pcCompany  as character,
+                  pcHeader   as character,
+                  piID       as integer,
+                  piYear     as integer,
+                  pcViewType as character,
+                  pcEvalType as character,
+                  table TT_B_Druckzeile,
+                  table TT_IA_Spalte,
+                  table TT_IA_Wert,
+     input-output dataset for dsIA_AnalysisValues-P ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* creates the list & label temp-table for cross table output             */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcCompany              current company                                 */
+    /* pcHeader             i header                                          */
+    /* piID                 i display sequence                                */
+    /* piYear               i year                                            */
+    /* pcViewType           i view type                                       */
+    /* pcEvalType           i evaluation type                                 */
+    /* TT_B_Druckzeile        input temp-table                                */
+    /* TT_IA_Spalte           input temp-table                                */
+    /* TT_IA_Wert             input temp-table                                */
+    /* dsIA_AnalysisValues-P  input-output dataset                            */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+    define variable iLineNr         as integer  init 0     no-undo.
+    define variable iNumEntries     as integer             no-undo.
+    define variable i               as integer             no-undo.
+    define variable cPrintArray     as character extent 5  no-undo.
+    define variable cPrintLinesList as character           no-undo.
+    define variable iVariant        as integer             no-undo.
+    define variable cPKS            as character           no-undo.
+
+    define buffer bttIA_AnalysisLine-P   for temp-table ttIA_AnalysisLine-P.
+    define buffer bttIA_AnalysisColumn-P for temp-table ttIA_AnalysisColumn-P.
+    define buffer bttIA_AnalysisValue-P  for temp-table ttIA_AnalysisValue-P.
+
+    define buffer bIA_AnsZeile for IA_AnsZeile.
+
+    iNumEntries =  num-entries(pcHeader,{&PA_BJ_EXPORTDELIMITER}).
+
+    if pcViewType = 'D3':U then
+      iNumEntries = iNumEntries + 1.
+
+    if pcViewType = 'D2':U then
+    do:
+
+      assign
+        cPrintArray[1] = 'GES':U
+        cPrintArray[2] = 'GESVJ':U
+        cPrintArray[3] = 'ABWGES':U
+        cPrintArray[4] = 'AUFGES':U
+        cPrintArray[5] = '':U
+        cPKS           = adm.method.cls.DMCSessionSvc:cGetObjectPropertyPKS
+                           (dataset dsIA_AnalysisValues-P:handle,
+                            'Context':U)
+        iVariant       = adm.method.cls.DMCParameterStringSvc:iReadValue (cPKS, 'Variante':U,1)
+        .
+
+      for each bIA_AnsZeile
+        fields(ZeilenNummer Druckfolge)
+        where bIA_AnsZeile.Firma       = {firma/iaankop.fir pcCompany}
+          and bIA_AnsZeile.AuswArt     = pcEvalType
+          and bIA_AnsZeile.Variante    = iVariant
+          and bIA_AnsZeile.Ansichtsart = pcViewType
+        no-lock
+        break by bIA_AnsZeile.Druckfolge
+              by bIA_AnsZeile.ZeilenNummer
+        on error  undo, next
+        on endkey undo, next:  /* Fehlerwahrscheinlichkeit = 0 */
+
+        /* führenden und schließende Leerzeilen nicht in den String schreiben */
+
+        if can-do('50,90':U,string(bIA_AnsZeile.ZeilenNummer))
+          and (   cPrintLinesList = '':U
+               or last(bIA_AnsZeile.Druckfolge)) then
+          next.
+
+        cPrintLinesList =   cPrintLinesList
+                          + min(cPrintLinesList,',':U)
+                          + string(bIA_AnsZeile.ZeilenNummer / 10).
+
+      end.  /* for each bIA_AnsZeile */    
+
+    end.  /* if pcViewType = 'D2':U then */
+
+    for each TT_B_Druckzeile
+      no-lock
+      break by TT_B_Druckzeile.ZeilenNummer:
+
+      iLineNr = iLineNr + 1.
+
+      create bttIA_AnalysisLine-P.
+      assign
+        bttIA_AnalysisLine-P.DisplaySeq   = piID
+        bttIA_AnalysisLine-P.LineNo       = iLineNr
+        bttIA_AnalysisLine-P.LineID       = iLineNr * 100
+        bttIA_AnalysisLine-P.LineDesc     = (if pcViewType = 'D3':U then
+                                               '':U
+                                             else
+                                               entry(1,TT_B_Druckzeile.ZeilenText,{&PA_BJ_EXPORTDELIMITER}))
+        .
+
+      do i = 2 to iNumEntries:
+
+        if pcViewType <> 'D1':U then
+        do:
+
+          find TT_IA_Spalte
+            where TT_IA_Spalte.Position = i - 1
+            no-lock.
+
+          find TT_IA_Wert
+            where TT_IA_Wert.Periode     = 999
+              and TT_IA_Wert.Jahr        = piYear
+              and TT_IA_Wert.Spaltencode = (if pcViewType = 'D2':U then
+                                              substring(TT_IA_Spalte.Spaltencode,1,2) + cPrintArray[integer(entry(TT_B_Druckzeile.ZeilenNummer,cPrintLinesList))]
+                                            else
+                                              TT_IA_Spalte.Spaltencode)  
+            no-lock no-error.
+
+        end. /* if pcViewType <> 'D1':U then */
+
+        else
+        do:
+
+          find TT_IA_Spalte
+            where TT_IA_Spalte.Position = TT_B_Druckzeile.ZeilenNummer
+            no-lock.
+
+          find TT_IA_Wert
+            where TT_IA_Wert.Periode     = (if i = 14 then
+                                              999
+                                            else
+                                              i - 1)
+              and TT_IA_Wert.Jahr        = piYear
+              and TT_IA_Wert.Spaltencode = TT_IA_Spalte.Spaltencode
+            no-lock no-error.
+
+        end. /* else if pcViewType <> 'D1':U then */
+
+        if available TT_IA_Wert then
+        do:
+
+          create bttIA_AnalysisColumn-P.
+          assign
+            bttIA_AnalysisColumn-P.DisplaySeq   = piID
+            bttIA_AnalysisColumn-P.LineID       = bttIA_AnalysisLine-P.LineID
+            bttIA_AnalysisColumn-P.ColumnNo     = i - 1
+            bttIA_AnalysisColumn-P.LineColumnNo = bttIA_AnalysisLine-P.LineID + bttIA_AnalysisColumn-P.ColumnNo
+            bttIA_AnalysisColumn-P.ColumnID     = TT_IA_Wert.Spaltencode
+            bttIA_AnalysisColumn-P.ColumnDesc   = entry((if pcViewType = 'D3':U then
+                                                           i - 1
+                                                         else
+                                                           i),
+                                                         pcHeader,
+                                                         {&PA_BJ_EXPORTDELIMITER})
+            .
+
+          validate bttIA_AnalysisColumn-P.
+
+          create bttIA_AnalysisValue-P.
+          assign
+            bttIA_AnalysisValue-P.DisplaySeq     = piID
+            bttIA_AnalysisValue-P.LineColumnNo   = bttIA_AnalysisColumn-P.LineColumnNo
+            bttIA_AnalysisValue-P.DecWert        = (if TT_IA_Wert.Wert = ? then
+                                                      0
+                                                    else
+                                                      TT_IA_Wert.Wert)
+            bttIA_AnalysisValue-P.PrintValueChar = (if TT_IA_Wert.Wert = ? then
+                                                      '?':U
+                                                    else if can-do ('SP*,*AUFGES,KAPAUSLGR':U,TT_IA_Wert.Spaltencode) then
+                                                      string(TT_IA_Wert.Wert,TT_IA_Spalte.Feldformat)
+                                                    else
+                                                      (if not can-do('140,141,142,143,144,145,146,150,160':U,pcEvalType) then 
+                                                         string(TT_IA_Wert.Wert / TT_IA_Spalte.Divisor ,TT_IA_Spalte.Feldformat)
+                                                       else
+                                                         string(TT_IA_Wert.Wert,TT_IA_Spalte.Feldformat))
+                                                    ) no-error
+            .
+
+          if error-status:error then
+            bttIA_AnalysisValue-P.PrintValueChar = '???????':U.
+
+          validate bttIA_AnalysisValue-P.
+
+        end. /* if available TT_IA_Wert then */
+
+      end. /* do i = 2 to iNumEntries: */
+
+    end. /* for each TT_B_Druckzeile */
+
+  end method. /* CreateCrossTableLL */
+
+
+  method public void CreateReportDataLL
+    (             pcCompany               as character,
+                  pcLanguage              as character,
+                  pcSBM_ProfitCenter_ID   as character,
+                  piVariant               as integer,
+                  pcEvalType              as character,
+                  pcViewType              as character,
+                  piPeriodType            as integer,
+                  piYear                  as integer,
+                  piStartPeriod           as integer,
+                  piEndPeriod             as integer,
+                  table TT_B_Druckzeile,
+                  table TT_IA_Wert,
+                  table TT_IA_Spalte,
+                  table TT_IA_Summenwert,
+     input-output dataset for dsIA_AnalysisValues-P ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* transfers the prepared statistics data into list & label structure     */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcCompany              i company id                                    */
+    /* pcLanguage             i language                                      */
+    /* pcSBM_ProfitCenter_ID  i profit center                                 */
+    /* piVariant              i variant                                       */
+    /* pcEvalType             i evaluation type                               */
+    /* pcViewType             i view type                                     */
+    /* piPeriodType           i period type                                   */
+    /* piYear                 i year                                          */
+    /* piStartPeriod          i start period                                  */
+    /* piEndPeriod            i end period                                    */
+    /* table TT_B_Druckzeile    output temp-table                             */
+    /* table TT_IA_Wert         output temp-table                             */
+    /* table TT_IA_Spalte       input-output temp-table                       */
+    /* table TT_IA_Summenwert   input-output temp-table                       */
+    /* dsIA_AnalysisValues-P    input-output dataset                          */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+    define variable cHeader as  character     no-undo.
+
+    define buffer bttIA_AnalysisHead-P   for temp-table ttIA_AnalysisHead-P.
+
+    for each bttIA_AnalysisHead-P
+      no-lock
+      break by bttIA_AnalysisHead-P.DisplaySeq:
+
+      if   last(bttIA_AnalysisHead-P.DisplaySeq)
+        or bttIA_AnalysisHead-P.isSum = yes then
+      do:
+
+        this-object:CreateAnalysisDataSumTT
+          (             pcCompany,
+                        pcLanguage,
+                        (last(bttIA_AnalysisHead-P.DisplaySeq)),
+                        pcEvalType,
+                        piVariant,
+                        pcViewType,
+                        piPeriodType,
+                        piYear,
+                        piStartPeriod,
+                        piEndPeriod,
+                 output cHeader,
+                 output table TT_B_Druckzeile,
+                 output table TT_IA_Wert,
+                 output table TT_IA_Spalte,
+           input-output table TT_IA_Summenwert).
+
+        this-object:CreateCrossTableLL
+          (             pcCompany,
+                        cHeader,
+                        bttIA_AnalysisHead-P.DisplaySeq,
+                        piYear,
+                        pcViewType,
+                        pcEvalType,
+                        table TT_B_Druckzeile,
+                        table TT_IA_Spalte,
+                        table TT_IA_Wert,
+           input-output dataset dsIA_AnalysisValues-P by-reference).
+
+      end. /* if last (bttIA_AnalysisHead-P.DisplaySeq) then */
+      else
+      do:
+
+        this-object:CreateAnalysisDataTT
+          (             pcCompany,
+                        pcLanguage,
+                        pcSBM_Profitcenter_ID,
+                        pcEvalType,
+                        piVariant,
+                        pcViewType,
+                        bttIA_AnalysisHead-P.MasterKeyID,
+                        bttIA_AnalysisHead-P.SecondaryKeyID,
+                        piPeriodType,
+                        piYear,
+                        piStartPeriod,
+                        piEndPeriod,
+                 output cHeader,
+                 output table TT_B_Druckzeile,
+                 output table TT_IA_Wert,
+           input-output table TT_IA_Spalte,
+           input-output table TT_IA_Summenwert).
+
+        this-object:CreateCrossTableLL
+          (             pcCompany,
+                        cHeader,
+                        bttIA_AnalysisHead-P.DisplaySeq,
+                        piYear,
+                        pcViewType,
+                        pcEvalType,
+                        table TT_B_Druckzeile,
+                        table TT_IA_Spalte,
+                        table TT_IA_Wert,
+           input-output dataset dsIA_AnalysisValues-P by-reference).
+
+      end. /* if data is printed */
+
+    end. /* for each bttIA_AnalysisHead-P */
+
+  end method. /* CreateReportDataLL */
+
+
+  method public character cStatisticalViewDesc
+    (pcAnaCategory like IA_AnsKopf.AuswArt,
+     pcViewType    like IA_AnsKopf.Ansichtsart,
+     piVariant     like IA_AnsKopf.Variante ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* Returns the description of a statistical view                          */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcAnaCategory    statistics category                                   */
+    /* pcViewType       view type                                             */
+    /* piVariant        statistic view variant                                */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    define buffer bIA_AnsKopfSpr for IA_AnsKopfSpr.
+
+    {adm/incl/d__spr00.if
+      &Tabelle  = "bIA_AnsKopfSpr"
+      &Selekt   = "where bIA_AnsKopfSpr.Firma       = {firma/iaankop.fir pACConnectionSvc:prpcCompany}
+                     and bIA_AnsKopfSpr.AuswArt     = pcAnaCategory
+                     and bIA_AnsKopfSpr.AnsichtsArt = pcViewType
+                     and bIA_AnsKopfSpr.Variante    = piVariant"
+      &Sprache  = "pACConnectionSvc:prpcLanguage"
+      &no-error = "no-error"
+    }
+
+    return (if available bIA_AnsKopfSpr then
+              bIA_AnsKopfSpr.Bezeichnung
+            else
+              '':U).
+
+  end method. /* cStatisticalViewDesc */
+
+
+  method public character cStatisticCategoryDesc
+    (pcAnaCategory like IA_AnsKopf.AuswArt):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* Returns the description of a statistic category                        */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcAnaCategory   statistics category                                    */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    define buffer bIA_ArtSpr     for IA_ArtSpr.
+
+    {adm/incl/d__spr00.if
+      &Tabelle  = "bIA_ArtSpr"
+      &Selekt   = "where bIA_ArtSpr.AuswArt = pcAnaCategory"
+      &Sprache  = "pACConnectionSvc:prpcLanguage"
+      &no-error = "no-error"      
+    }
+
+    return (if available bIA_ArtSpr then
+              bIA_ArtSpr.Bezeichnung
+            else
+              '':U).
+
+  end method. /* cStatisticCategoryDesc */
+
+
+  method public integer iCalculatePlanValues
+    ( pcSBM_ProfitCenter_ID as character,
+      pcAnalysisCategory     as character,
+      pcKey1                 as character,
+      pcKey2                 as character,
+      piPeriodType           as integer,
+      piYear                 as integer,
+      pcColumnList        as character,
+      input-output table TT_IA_PlanWert ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* load statistics plan values supplied in TT_IA_PlanWert                 */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID   ProfitCenter ID                                */
+    /* pcAnalysisCategory      kind of statistics                             */
+    /* pcKey1                  key 1                                          */
+    /* pcKey2                  key 2                                          */
+    /* piPeriodType            type of period                                 */
+    /* piYear                  year                                           */
+    /* pcColumnList            list of supplying colums for external          */
+    /* TT_IA_PlanWert       input-output temp-table                           */
+    /*                                                                        */
+    /* returns the PlanDistribution                                           */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    define variable iPlanDistribution  as integer       no-undo.
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus13.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piPeriodType,
+                      piYear,
+                      pcColumnList,
+                      output iPlanDistribution,
+                      input-output table TT_IA_PlanWert by-reference"
+      &NoWaitState = "yes"
+    }
+
+    return iPlanDistribution.
+  end method. /* calculatePlanValues */
+
+
+
+
+  method public void DailyReport
+    ( pcSBM_ProfitCenter_ID as character,
+      piPeriodType          as integer,
+      piYear                as integer,
+      piPeriod              as integer,
+      pcAnalysisCategory    as character,
+      pcKey1                as character,
+      pckey2             as character,
+      input-output table TT_IA_Tagesbericht ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /*  create daily report                                                   */
+    /*                                                                        */
+    /* Notes -----------------------------------------------------------------*/
+    /*                                                                        */
+    /* calls ianaus10.p                                                       */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID   ProfitCenter ID                                */
+    /* piPeriodType            type of period                                 */
+    /* piYear                  year                                           */
+    /* piPeriod                period                                         */
+    /* pcAnalysisCategory      kind of statistics                             */
+    /* pcKey1                  key 1                                          */
+    /* pcKey2                  key 2                                          */
+    /* tt_IA_Tagesbericht      TT daily report                                */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus10.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      piPeriodType,
+                      piYear,
+                      piPeriod,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      input-output table TT_IA_Tagesbericht by-reference"
+      &NoWaitState = "yes"
+    }
+
+  end method. /* DailyReport */
+
+
+
+
+
+  method public integer iPlanComparisonValues
+    ( pcSBM_ProfitCenter_ID as character,
+      pcAnalysisCategory     as character,
+      pcKey1                 as character,
+      pcKey2                 as character,
+      piPeriodType           as integer,
+      piYear                 as integer,
+      pcColumnList           as character,
+      input-output table TT_IA_PlanWert  ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* calculates the comparisonvalues of the sales plan values               */
+    /* returns the Plan distribution value                                    */
+    /* fills the temp-table TT_IA_PlanWert                                    */
+    /*                                                                        */
+    /* Notes -----------------------------------------------------------------*/
+    /*                                                                        */
+    /* calls stateless appserver ianaus08.p                                   */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID  ProfitCenter ID                                 */
+    /* pcAnalysisCategory     kind of statistics                              */
+    /* pcKey1                 key 1                                           */
+    /* pcKey2                 key 2                                           */
+    /* piPeriodType           type of period                                  */
+    /* piYear                 year                                            */
+    /* pcColumnList           list of supplying colums for external           */
+    /* TT_IA_PlanWert      input-output temp-table                            */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    /* Variables -------------------------------------------------------------*/
+    /* iReturnValue  method return value                                      */
+    /*------------------------------------------------------------------------*/
+
+    define variable iReturnValue as integer no-undo.
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus08.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piPeriodType,
+                      piYear,
+                      pcColumnList,
+                      output iReturnValue,
+                      input-output table TT_IA_Planwert by-reference"
+      &NoWaitState = "yes"
+    }
+
+    return iReturnValue.
+
+  end method. /* iPlanComparisonValues */
+
+  method public void MonthYearPrevYearInfo
+    ( input  pcAnalysisCategory     as character,
+      input  pcKey1                 as character,
+      input  pcKey2                 as character,
+      input  piYear                 as integer,
+      input  piMonth                as integer,
+      input  pcColumnCode           as character,
+      output pdMonthValue           as decimal,
+      output pdYearValue            as decimal,
+      output pdYearBeforeValue      as decimal ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* calculates the monthly, yearly values and the values of the year before*/
+    /* of the analysis category                                               */
+    /*                                                                        */
+    /* Notes -----------------------------------------------------------------*/
+    /*                                                                        */
+    /* calls stateless appserver ianaus09.p                                   */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcAnalysisCategory     kind of statistics                              */
+    /* pcKey1                 key 1                                           */
+    /* pcKey2                 key 2                                           */
+    /* piYear                 year                                            */
+    /* piMonth                month                                           */
+    /* pcColumnCode           code of the supplying column                    */
+    /* pdMonthValue           value of the month                              */
+    /* pdYearValue            value if the year                               */
+    /* pdYearBeforeValue      value of the year before                        */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus09.p"
+      &Arguments   = "pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piYear,
+                      piMonth,
+                      pcColumnCode,
+                      output pdMonthValue,
+                      output pdYearValue,
+                      output pdYearBeforeValue"
+      &NoWaitState = "yes"
+    }
+
+  end method. /* MonthYearPrevYearInfo */
+
+  method public void savePlanPeriodValues
+    ( pcSBM_ProfitCenter_ID        as character,
+      pcAnalysisCategory           as character,
+      pcKey1                       as character,
+      pcKey2                       as character,
+      piPeriodType                 as integer,
+      piYear                       as integer,
+      pcColumnlist                 as character,
+      input-output table TT_IA_PlanPer ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* saves the planned values of period                                     */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID         Profit Center ID                         */
+    /* pcAnalysisCategory            kind of statistics                       */
+    /* pcKey1                        key 1                                    */
+    /* pcKey2                        key 2                                    */
+    /* piPeriodType                  type of period                           */
+    /* piYear                        year                                     */
+    /* pcColumnlist                  list of columns                          */
+    /* TT_IA_PlanPer                 input-output temp-table                  */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus16.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piPeriodType,
+                      piYear,
+                      pcColumnlist,
+                      input-output table TT_IA_PlanPer by-reference"
+      &NoWaitState = "yes"
+
+    }
+
+  end method. /* savePlanPeriodValues */
+
+  method public void savePlanValues
+    ( pcSBM_ProfitCenter_ID        as character,
+      pcAnalysisCategory           as character,
+      pcKey1                       as character,
+      pcKey2                       as character,
+      piPeriodType                 as integer,
+      piYear                       as integer,
+      piPlanDistribution          as integer,
+      input-output table TT_IA_PlanWert  ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* saves the PlanValues from temp-table to database                       */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID   Profit Center ID                               */
+    /* pcAnalysisCategory      kind of statistics                             */
+    /* pcKey1                  key 1                                          */
+    /* pcKey2                  key 2                                          */
+    /* piPeriodType            type of period                                 */
+    /* piYear                  year                                           */
+    /* piPlanDistribution      Plan Distribution                              */
+    /* TT_IA_PlanWert       input-output temp-table                            */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus15.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piPeriodType,
+                      piYear,
+                      piPlanDistribution,
+                      input-output table TT_IA_Planwert by-reference"
+      &NoWaitState = "yes"
+    }
+
+  end method. /* savePlanValues */
+
+
+
+
+  method public void StatisticalValuesForKPis
+    ( pcSBM_ProfitCenter_ID as character,
+      pcAnalysisCategory    as character,
+      pcKey1                as character,
+      pcKey2                as character,
+      piYear                as integer,
+      piPostingPeriod       as integer,
+      piFYBegin             as integer,
+      pcColumnList          as character,
+      output               table TT_IA_Wert ):
+    /* Description -----------------------------------------------------------*/
+    /*                                                                        */
+    /* statistical values for key performance indicators                      */
+    /*                                                                        */
+    /* Notes -----------------------------------------------------------------*/
+    /*                                                                        */
+    /* calls stateless appserver ianaus11.p                                   */
+    /*                                                                        */
+    /* Parameters ------------------------------------------------------------*/
+    /*                                                                        */
+    /* pcSBM_ProfitCenter_ID   Profit Center ID                               */
+    /* pcAnalysisCategory      kind of statistics                             */
+    /* pcKey1                  key 1                                          */
+    /* pcKey2                  key 2                                          */
+    /* piYear                  year                                           */
+    /* piPostingPeriod         posting period                                 */
+    /* piFYBegin               begin of the year (fiscal or calendar)         */
+    /* pcColumnList            list of supplying colums for external          */
+    /* TT_IA_Wert              Output temp-table                              */
+    /*                                                                        */
+    /*------------------------------------------------------------------------*/
+
+    empty temp-table TT_IA_Wert.
+
+    {adm/incl/d__run03.if
+      &Procedure   = "info/aus/proc/ianaus11.p"
+      &Arguments   = "pcSBM_ProfitCenter_ID,
+                      pcAnalysisCategory,
+                      pcKey1,
+                      pcKey2,
+                      piYear,
+                      piPostingPeriod,
+                      piFYBegin,
+                      pcColumnList,
+                      input-output table TT_IA_Wert by-reference"
+      &NoWaitState = "yes"
+    }
+
+  end method. /* StatisticalValuesForKPis */
+
+end class. /* info.aus.cls.IACStatisticsSvc */
+
+/* _UIB-CODE-BLOCK-END */
+&ANALYZE-RESUME
+

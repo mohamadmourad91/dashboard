@@ -1,0 +1,606 @@
+/* ========================================================================= */
+/* SCRATCHPAD v3 - مولد بيانات الاختبار النهائي                              */
+/* ========================================================================= */
+/*                                                                            */
+/* الإصلاحات المطبقة:                                                         */
+/*                                                                            */
+/* [FIX-1] حذف صفوف Schluessel_2 = " " التي كانت تسبب ازدواجية في الأرقام  */
+/* [FIX-2] SBM_ProfitCenter_ID بـ Round-Robin بدلاً من RANDOM               */
+/* [FIX-3] تجميع المناطق الشجرية من الأسفل للأعلى بترتيب صحيح              */
+/* [FIX-4] إنشاء S_RegionSpr لأسماء المناطق                                 */
+/* [FIX-5] حذف Periodentyp=1 غير المستخدم                                   */
+/* [FIX-6] 50 عميل موزعون على الفروع الرئيسية من S_Branche مباشرة          */
+/* [FIX-7] حماية MODULO من القسمة على صفر                                   */
+/*                                                                            */
+/* ========================================================================= */
+
+DISABLE TRIGGERS FOR LOAD OF IA_Statistik.
+DISABLE TRIGGERS FOR LOAD OF S_Kunde.
+DISABLE TRIGGERS FOR LOAD OF S_Adresse.
+DISABLE TRIGGERS FOR LOAD OF S_RegionSpr.
+
+/* ========================================================================= */
+/* تعريف المتغيرات                                                            */
+/* ========================================================================= */
+
+DEFINE VARIABLE iJahr        AS INTEGER NO-UNDO INITIAL 2026.
+DEFINE VARIABLE iCurrentJahr AS INTEGER NO-UNDO.
+DEFINE VARIABLE iMonat       AS INTEGER NO-UNDO.
+DEFINE VARIABLE iNode        AS INTEGER NO-UNDO.
+DEFINE VARIABLE iLeafCount   AS INTEGER NO-UNDO.
+
+DEFINE VARIABLE dChildVKLA AS DECIMAL NO-UNDO.
+DEFINE VARIABLE dChildVKST AS DECIMAL NO-UNDO.
+DEFINE VARIABLE dChildVKKO AS DECIMAL NO-UNDO.
+DEFINE VARIABLE dChildVKFR AS DECIMAL NO-UNDO.
+
+/* -------------------------------------------------------------------------  */
+/* هيكل المناطق الشجرية:                                                      */
+/*  E                                                                         */
+/*  ├── EAT  (Oesterreich)                                                    */
+/*  ├── ECH  (Schweiz)                                                        */
+/*  └── EDE  (Deutschland)                                                    */
+/*      ├── EDEN  (Nord)                                                      */
+/*      ├── EDEE  (Ost)                                                       */
+/*      ├── EDES  (Sued)                                                      */
+/*      └── EDEW  (West)                                                      */
+/*                                                                            */
+/* cParents مرتب من الأطول للأقصر لضمان التجميع من الأسفل للأعلى            */
+/* -------------------------------------------------------------------------  */
+DEFINE VARIABLE cLeaves  AS CHARACTER NO-UNDO INITIAL "EAT,ECH,EDEN,EDEE,EDES,EDEW".
+DEFINE VARIABLE cParents AS CHARACTER NO-UNDO INITIAL "EDE,E".
+
+DEFINE VARIABLE cAllRegions  AS CHARACTER NO-UNDO INITIAL "EAT,ECH,EDEN,EDEE,EDES,EDEW,EDE,E".
+DEFINE VARIABLE cRegionNamen AS CHARACTER NO-UNDO INITIAL
+    "Oesterreich,Schweiz,Deutschland Nord,Deutschland Ost,Deutschland Sued,Deutschland West,Deutschland,Europa".
+
+/* -------------------------------------------------------------------------  */
+/* 50 عميل                                                                    */
+/* -------------------------------------------------------------------------  */
+DEFINE VARIABLE cKunden      AS CHARACTER NO-UNDO.
+DEFINE VARIABLE cKundenNamen AS CHARACTER NO-UNDO.
+
+ASSIGN
+    cKunden =
+        "1000,1001,1002,1003,1004,1005,1006,1007,1008,1009,"
+      + "1010,1011,1012,1013,1014,1015,1016,1017,1018,1019,"
+      + "1020,1021,1022,1023,1024,1025,1026,1027,1028,1029,"
+      + "1030,1031,1032,1033,1034,1035,1036,1037,1038,1039,"
+      + "1040,1041,1042,1043,1044,1045,1046,1047,1048,1049"
+
+    cKundenNamen =
+        "ABC Logistics,Global Trade GmbH,Euro Transport,Mueller Co,Schmidt Logistik,"
+      + "Auto Part Center,Tech Solutions,Green Energy Corp,Skyline Services,Oceanic Shipping,"
+      + "Alpine Industries,Rhine Chemicals,Bauer Elektronik,Nord Handel GmbH,West Logistik,"
+      + "Sued Maschinenbau,Ost Engineering,Hamburg Trading,Berlin Components,Muenchen Parts,"
+      + "Frankfurt Services,Koeln Distribution,Stuttgart Motors,Dresden Technik,Leipzig Handel,"
+      + "Bremen Logistics,Hannover Supply,Dortmund Steel,Essen Chemicals,Duesseldorf Trade,"
+      + "Nuernberg Systems,Mannheim Parts,Karlsruhe Tech,Augsburg Motors,Wiesbaden Finance,"
+      + "Bielefeld Handel,Bonn Services,Muenster Logistik,Aachen Engineering,Kiel Maritime,"
+      + "Luebeck Shipping,Rostock Trade,Erfurt Industry,Magdeburg Steel,Saarbruecken Mining,"
+      + "Mainz Chemicals,Potsdam Tech,Schwerin Handel,Koblenz Parts,Trier Logistics".
+
+DEFINE VARIABLE cMainBranches AS CHARACTER NO-UNDO INITIAL "".
+DEFINE VARIABLE cAllBranches  AS CHARACTER NO-UNDO INITIAL "".
+DEFINE VARIABLE iNumBranches  AS INTEGER   NO-UNDO.
+DEFINE VARIABLE iBrancheIndex AS INTEGER   NO-UNDO.
+DEFINE VARIABLE cKundeBranche AS CHARACTER NO-UNDO.
+
+/* Buffers */
+DEFINE BUFFER b_Parent FOR IA_Statistik.
+DEFINE BUFFER b_Child  FOR IA_Statistik.
+DEFINE BUFFER b_Leaf   FOR IA_Statistik.
+
+iLeafCount = NUM-ENTRIES(cLeaves).
+
+/* ========================================================================= */
+/* SCHRITT 0: تنظيف السجلات التالفة                                           */
+/* ========================================================================= */
+
+FOR EACH S_Kunde EXCLUSIVE-LOCK
+    WHERE S_Kunde.S_Kunde_Obj = "":
+    DELETE S_Kunde.
+END.
+
+FOR EACH S_Adresse EXCLUSIVE-LOCK
+    WHERE S_Adresse.S_Adresse_Obj = "":
+    DELETE S_Adresse.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 1: مسح البيانات القديمة                                            */
+/* ========================================================================= */
+
+FOR EACH IA_Statistik EXCLUSIVE-LOCK
+    WHERE IA_Statistik.Firma = "100"
+      AND (   IA_Statistik.AuswArt = "010"
+           OR IA_Statistik.AuswArt = "050"
+           OR IA_Statistik.AuswArt = "070")
+      AND (   IA_Statistik.Jahr        = iJahr
+           OR IA_Statistik.Jahr        = iJahr - 1
+           OR IA_Statistik.Periodentyp = 0):
+    DELETE IA_Statistik.
+END.
+
+/* [FIX-4] مسح S_RegionSpr القديمة */
+FOR EACH S_RegionSpr EXCLUSIVE-LOCK
+    WHERE S_RegionSpr.Firma = "100"
+      AND CAN-DO(cAllRegions, S_RegionSpr.Region):
+    DELETE S_RegionSpr.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 2: السجلات التأسيسية Periodentyp=0                                */
+/* ========================================================================= */
+
+/* 2a. مفاتيح المناطق الطرفية */
+DO iNode = 1 TO NUM-ENTRIES(cLeaves):
+    DO TRANSACTION:
+        CREATE IA_Statistik.
+        ASSIGN
+            IA_Statistik.Firma        = "100"
+            IA_Statistik.AuswArt      = "070"
+            IA_Statistik.Periodentyp  = 0
+            IA_Statistik.Jahr         = 0
+            IA_Statistik.Periode      = 0
+            IA_Statistik.Schluessel_1 = ENTRY(iNode, cLeaves).
+    END.
+END.
+
+/* 2b. مفاتيح المناطق الأب */
+DO iNode = 1 TO NUM-ENTRIES(cParents):
+    DO TRANSACTION:
+        CREATE IA_Statistik.
+        ASSIGN
+            IA_Statistik.Firma        = "100"
+            IA_Statistik.AuswArt      = "070"
+            IA_Statistik.Periodentyp  = 0
+            IA_Statistik.Jahr         = 0
+            IA_Statistik.Periode      = 0
+            IA_Statistik.Schluessel_1 = ENTRY(iNode, cParents).
+    END.
+END.
+
+/* 2c. مفاتيح العملاء */
+DO iNode = 1 TO NUM-ENTRIES(cKunden):
+    DO TRANSACTION:
+        CREATE IA_Statistik.
+        ASSIGN
+            IA_Statistik.Firma        = "100"
+            IA_Statistik.AuswArt      = "010"
+            IA_Statistik.Periodentyp  = 0
+            IA_Statistik.Jahr         = 0
+            IA_Statistik.Periode      = 0
+            IA_Statistik.Schluessel_1 = ENTRY(iNode, cKunden).
+    END.
+END.
+
+/* 2d. مفاتيح الفروع والتجميعات (Schluessel_2 = Teilgruppe فقط)             */
+/* [FIX-1] لا نُنشئ Schluessel_2="" لمنع الازدواجية في GetTopKundenUmsatz   */
+FOR EACH S_Branche NO-LOCK
+    WHERE S_Branche.Firma = "100" OR S_Branche.Firma = "":
+
+    FOR EACH S_ArtGruppe NO-LOCK
+        WHERE S_ArtGruppe.Firma = "100" OR S_ArtGruppe.Firma = "":
+
+        DO TRANSACTION:
+            IF NOT CAN-FIND(FIRST IA_Statistik
+                WHERE IA_Statistik.Firma        = "100"
+                  AND IA_Statistik.AuswArt      = "050"
+                  AND IA_Statistik.Periodentyp  = 0
+                  AND IA_Statistik.Schluessel_1 = S_Branche.Branche
+                  AND IA_Statistik.Schluessel_2 = S_ArtGruppe.Artikelgruppe) THEN DO:
+                CREATE IA_Statistik.
+                ASSIGN
+                    IA_Statistik.Firma        = "100"
+                    IA_Statistik.AuswArt      = "050"
+                    IA_Statistik.Periodentyp  = 0
+                    IA_Statistik.Jahr         = 0
+                    IA_Statistik.Periode      = 0
+                    IA_Statistik.Schluessel_1 = S_Branche.Branche
+                    IA_Statistik.Schluessel_2 = S_ArtGruppe.Artikelgruppe.
+            END.
+        END.
+    END.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 3: بيانات العملاء AuswArt=010, Periodentyp=2                      */
+/* ========================================================================= */
+
+DO iCurrentJahr = iJahr - 1 TO iJahr:
+    DO iNode = 1 TO NUM-ENTRIES(cKunden):
+        DO iMonat = 1 TO 12:
+            DO TRANSACTION:
+                CREATE IA_Statistik.
+                ASSIGN
+                    IA_Statistik.Firma               = "100"
+                    IA_Statistik.AuswArt             = "010"
+                    IA_Statistik.Periodentyp         = 2
+                    IA_Statistik.Jahr                = iCurrentJahr
+                    IA_Statistik.Periode             = iMonat
+                    IA_Statistik.Schluessel_1        = ENTRY(iNode, cKunden)
+                    /* [FIX-2] Round-Robin لضمان توزيع منتظم على المناطق */
+                    IA_Statistik.SBM_ProfitCenter_ID = ENTRY(((iNode + iMonat - 2) MODULO iLeafCount) + 1, cLeaves)
+                    IA_Statistik.VKLA                = RANDOM(5000, 25000)
+                    IA_Statistik.VKST                = RANDOM(1000,  5000)
+                    IA_Statistik.VKKO                = RANDOM(200,   1000)
+                    IA_Statistik.VKFR                = RANDOM(100,    800).
+            END.
+        END.
+    END.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 4: بيانات الفروع AuswArt=050, Periodentyp=2                       */
+/* [FIX-1] فقط صفوف Teilgruppen بدون صف مجموع الفرع                         */
+/* [FIX-2] SBM_ProfitCenter_ID بـ Round-Robin ثابت                           */
+/* ========================================================================= */
+
+DO iCurrentJahr = iJahr - 1 TO iJahr:
+
+    DEFINE VARIABLE iArtGruppeIdx AS INTEGER NO-UNDO INITIAL 0.
+
+    FOR EACH S_Branche NO-LOCK
+        WHERE S_Branche.Firma = "100" OR S_Branche.Firma = "":
+
+        FOR EACH S_ArtGruppe NO-LOCK
+            WHERE S_ArtGruppe.Firma = "100" OR S_ArtGruppe.Firma = "":
+
+            iArtGruppeIdx = iArtGruppeIdx + 1.
+
+            DO iMonat = 1 TO 12:
+                DO TRANSACTION:
+                    CREATE IA_Statistik.
+                    ASSIGN
+                        IA_Statistik.Firma               = "100"
+                        IA_Statistik.AuswArt             = "050"
+                        IA_Statistik.Periodentyp         = 2
+                        IA_Statistik.Jahr                = iCurrentJahr
+                        IA_Statistik.Periode             = iMonat
+                        IA_Statistik.Schluessel_1        = S_Branche.Branche
+                        IA_Statistik.Schluessel_2        = S_ArtGruppe.Artikelgruppe
+                        IA_Statistik.SBM_ProfitCenter_ID = ENTRY(((iArtGruppeIdx + iMonat - 2) MODULO iLeafCount) + 1, cLeaves)
+                        IA_Statistik.VKLA                = RANDOM(5000, 20000)
+                        IA_Statistik.VKST                = RANDOM(1000,  5000)
+                        IA_Statistik.VKKO                = RANDOM(200,   1000)
+                        IA_Statistik.VKFR                = RANDOM(100,    800).
+                END.
+            END.
+        END.
+    END.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 5: بيانات المناطق الطرفية AuswArt=070, Periodentyp=2              */
+/* تُجمع من AuswArt=050 حسب SBM_ProfitCenter_ID                             */
+/* ========================================================================= */
+
+DO iCurrentJahr = iJahr - 1 TO iJahr:
+    DO iMonat = 1 TO 12:
+        DO iNode = 1 TO iLeafCount:
+            DO TRANSACTION:
+                DEFINE VARIABLE cCurrentLeaf AS CHARACTER NO-UNDO.
+                cCurrentLeaf = ENTRY(iNode, cLeaves).
+
+                ASSIGN
+                    dChildVKLA = 0
+                    dChildVKST = 0
+                    dChildVKKO = 0
+                    dChildVKFR = 0.
+
+                /* جمع بيانات الفروع التابعة لهذه المنطقة */
+                FOR EACH b_Child NO-LOCK
+                    WHERE b_Child.Firma               = "100"
+                      AND b_Child.AuswArt             = "050"
+                      AND b_Child.Jahr                = iCurrentJahr
+                      AND b_Child.Periode             = iMonat
+                      AND b_Child.Periodentyp         = 2
+                      AND b_Child.SBM_ProfitCenter_ID = cCurrentLeaf:
+                    ASSIGN
+                        dChildVKLA = dChildVKLA + b_Child.VKLA
+                        dChildVKST = dChildVKST + b_Child.VKST
+                        dChildVKKO = dChildVKKO + b_Child.VKKO
+                        dChildVKFR = dChildVKFR + b_Child.VKFR.
+                END.
+
+                /* جمع بيانات العملاء التابعين لهذه المنطقة */
+                FOR EACH b_Leaf NO-LOCK
+                    WHERE b_Leaf.Firma               = "100"
+                      AND b_Leaf.AuswArt             = "010"
+                      AND b_Leaf.Jahr                = iCurrentJahr
+                      AND b_Leaf.Periode             = iMonat
+                      AND b_Leaf.Periodentyp         = 2
+                      AND b_Leaf.SBM_ProfitCenter_ID = cCurrentLeaf:
+                    ASSIGN
+                        dChildVKLA = dChildVKLA + b_Leaf.VKLA
+                        dChildVKST = dChildVKST + b_Leaf.VKST
+                        dChildVKKO = dChildVKKO + b_Leaf.VKKO
+                        dChildVKFR = dChildVKFR + b_Leaf.VKFR.
+                END.
+
+                CREATE IA_Statistik.
+                ASSIGN
+                    IA_Statistik.Firma        = "100"
+                    IA_Statistik.AuswArt      = "070"
+                    IA_Statistik.Periodentyp  = 2
+                    IA_Statistik.Jahr         = iCurrentJahr
+                    IA_Statistik.Periode      = iMonat
+                    IA_Statistik.Schluessel_1 = cCurrentLeaf
+                    IA_Statistik.VKLA         = dChildVKLA
+                    IA_Statistik.VKST         = dChildVKST
+                    IA_Statistik.VKKO         = dChildVKKO
+                    IA_Statistik.VKFR         = dChildVKFR.
+            END.
+        END.
+    END.
+
+    /* ===================================================================== */
+    /* [FIX-3] تجميع الآباء من الأسفل للأعلى                                */
+    /* cParents = "EDE,E" — EDE يُجمع أولاً ثم E                            */
+    /* ===================================================================== */
+    DO iMonat = 1 TO 12:
+        DO iNode = 1 TO NUM-ENTRIES(cParents):
+            DO TRANSACTION:
+                DEFINE VARIABLE cCurrentParent AS CHARACTER NO-UNDO.
+                cCurrentParent = ENTRY(iNode, cParents).
+
+                ASSIGN
+                    dChildVKLA = 0
+                    dChildVKST = 0
+                    dChildVKKO = 0
+                    dChildVKFR = 0.
+
+                /* جمع الأبناء المباشرين فقط — منع تضاعف القيم */
+                FOR EACH b_Child NO-LOCK
+                    WHERE b_Child.Firma        = "100"
+                      AND b_Child.AuswArt      = "070"
+                      AND b_Child.Jahr         = iCurrentJahr
+                      AND b_Child.Periode      = iMonat
+                      AND b_Child.Periodentyp  = 2
+                      AND b_Child.Schluessel_1 BEGINS cCurrentParent
+                      AND LENGTH(b_Child.Schluessel_1) > LENGTH(cCurrentParent):
+
+                    /* ابن مباشر = لا يوجد وسيط بينه وبين الأب */
+                    IF NOT CAN-FIND(FIRST b_Parent
+                        WHERE b_Parent.Firma        = b_Child.Firma
+                          AND b_Parent.AuswArt      = b_Child.AuswArt
+                          AND b_Parent.Jahr         = b_Child.Jahr
+                          AND b_Parent.Periodentyp  = b_Child.Periodentyp
+                          AND b_Parent.Periode      = b_Child.Periode
+                          AND b_Child.Schluessel_1 BEGINS b_Parent.Schluessel_1
+                          AND LENGTH(b_Parent.Schluessel_1) > LENGTH(cCurrentParent)
+                          AND LENGTH(b_Parent.Schluessel_1) < LENGTH(b_Child.Schluessel_1)) THEN
+                    DO:
+                        ASSIGN
+                            dChildVKLA = dChildVKLA + b_Child.VKLA
+                            dChildVKST = dChildVKST + b_Child.VKST
+                            dChildVKKO = dChildVKKO + b_Child.VKKO
+                            dChildVKFR = dChildVKFR + b_Child.VKFR.
+                    END.
+                END.
+
+                /* تحديث سجل الأب أو إنشاؤه */
+                FIND FIRST b_Parent EXCLUSIVE-LOCK
+                    WHERE b_Parent.Firma        = "100"
+                      AND b_Parent.AuswArt      = "070"
+                      AND b_Parent.Jahr         = iCurrentJahr
+                      AND b_Parent.Periode      = iMonat
+                      AND b_Parent.Periodentyp  = 2
+                      AND b_Parent.Schluessel_1 = cCurrentParent
+                    NO-ERROR.
+
+                IF AVAILABLE b_Parent THEN
+                    ASSIGN
+                        b_Parent.VKLA = dChildVKLA
+                        b_Parent.VKST = dChildVKST
+                        b_Parent.VKKO = dChildVKKO
+                        b_Parent.VKFR = dChildVKFR.
+                ELSE DO:
+                    CREATE b_Parent.
+                    ASSIGN
+                        b_Parent.Firma        = "100"
+                        b_Parent.AuswArt      = "070"
+                        b_Parent.Periodentyp  = 2
+                        b_Parent.Jahr         = iCurrentJahr
+                        b_Parent.Periode      = iMonat
+                        b_Parent.Schluessel_1 = cCurrentParent
+                        b_Parent.VKLA         = dChildVKLA
+                        b_Parent.VKST         = dChildVKST
+                        b_Parent.VKKO         = dChildVKKO
+                        b_Parent.VKFR         = dChildVKFR.
+                END.
+            END.
+        END.
+    END.
+
+END. /* نهاية حلقة السنوات */
+
+/* ========================================================================= */
+/* SCHRITT 6: [FIX-4] أسماء المناطق S_RegionSpr                              */
+/* ========================================================================= */
+
+DO iNode = 1 TO NUM-ENTRIES(cAllRegions):
+    DO TRANSACTION:
+        IF NOT CAN-FIND(FIRST S_RegionSpr
+            WHERE S_RegionSpr.Firma  = "100"
+              AND S_RegionSpr.Region = ENTRY(iNode, cAllRegions)) THEN DO:
+            CREATE S_RegionSpr.
+            ASSIGN
+                S_RegionSpr.Firma       = "100"
+                S_RegionSpr.Region      = ENTRY(iNode, cAllRegions)
+                S_RegionSpr.Bezeichnung = ENTRY(iNode, cRegionNamen).
+        END.
+    END.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 7: إنشاء العملاء S_Kunde & S_Adresse                              */
+/* [FIX-6] توزيع العملاء على الفروع الرئيسية من S_Branche مباشرة            */
+/* [FIX-7] حماية MODULO من القسمة على صفر                                    */
+/* ========================================================================= */
+
+/* جمع الفروع الرئيسية من S_Branche */
+FOR EACH S_Branche NO-LOCK
+    WHERE S_Branche.Firma = "100" OR S_Branche.Firma = "":
+    cMainBranches = cMainBranches
+                  + (IF cMainBranches = "" THEN "" ELSE ",")
+                  + TRIM(S_Branche.Branche).
+    cAllBranches  = cMainBranches.
+END.
+
+/* [FIX-7] ضمان عدم القسمة على صفر */
+IF cMainBranches = "" THEN cMainBranches = "10,20,30,40".
+
+iNumBranches = NUM-ENTRIES(cMainBranches).
+
+IF iNumBranches = 0 THEN DO:
+    MESSAGE "لا توجد فروع في S_Branche!"
+        VIEW-AS ALERT-BOX WARNING.
+    RETURN.
+END.
+
+DO iNode = 1 TO NUM-ENTRIES(cKunden):
+    DO TRANSACTION:
+
+        /* توزيع دوري — كل عميل يذهب للفرع التالي */
+        iBrancheIndex = ((iNode - 1) MODULO iNumBranches) + 1.
+        cKundeBranche = ENTRY(iBrancheIndex, cMainBranches).
+
+        FIND FIRST S_Kunde EXCLUSIVE-LOCK
+            WHERE S_Kunde.Firma = "100"
+              AND S_Kunde.Kunde = INTEGER(ENTRY(iNode, cKunden)) NO-ERROR.
+
+        IF NOT AVAILABLE S_Kunde THEN DO:
+
+            /* إنشاء العنوان */
+            CREATE S_Adresse.
+            ASSIGN
+                S_Adresse.Firma         = "100"
+                S_Adresse.S_Adresse_Obj = GUID(GENERATE-UUID)
+                S_Adresse.AdressNr      = 9000 + iNode
+                S_Adresse.Name1         = ENTRY(iNode, cKundenNamen).
+
+            /* إنشاء العميل */
+            CREATE S_Kunde.
+            ASSIGN
+                S_Kunde.Firma       = "100"
+                S_Kunde.S_Kunde_Obj = GUID(GENERATE-UUID)
+                S_Kunde.Kunde       = INTEGER(ENTRY(iNode, cKunden))
+                S_Kunde.AdressNr    = S_Adresse.AdressNr
+                S_Kunde.Branche     = cKundeBranche.
+        END.
+        ELSE DO:
+            /* تحديث الفرع دائماً لضمان التوزيع الصحيح */
+            S_Kunde.Branche = cKundeBranche.
+        END.
+    END.
+END.
+
+/* ========================================================================= */
+/* SCHRITT 8: تحقق نهائي                                                      */
+/* ========================================================================= */
+
+DEFINE VARIABLE iCount010    AS INTEGER   NO-UNDO.
+DEFINE VARIABLE iCount050    AS INTEGER   NO-UNDO.
+DEFINE VARIABLE iCount070    AS INTEGER   NO-UNDO.
+DEFINE VARIABLE iCountKunden AS INTEGER   NO-UNDO.
+DEFINE VARIABLE dTotalE      AS DECIMAL   NO-UNDO.
+DEFINE VARIABLE dTotalEDE    AS DECIMAL   NO-UNDO.
+DEFINE VARIABLE dTotalEAT    AS DECIMAL   NO-UNDO.
+DEFINE VARIABLE cVerify      AS CHARACTER NO-UNDO INITIAL "".
+DEFINE VARIABLE iKundenCount AS INTEGER   NO-UNDO.
+DEFINE VARIABLE cBrancheItem AS CHARACTER NO-UNDO.
+
+FOR EACH IA_Statistik NO-LOCK
+    WHERE IA_Statistik.Firma       = "100"
+      AND IA_Statistik.AuswArt     = "010"
+      AND IA_Statistik.Jahr        = iJahr
+      AND IA_Statistik.Periodentyp = 2:
+    iCount010 = iCount010 + 1.
+END.
+
+FOR EACH IA_Statistik NO-LOCK
+    WHERE IA_Statistik.Firma       = "100"
+      AND IA_Statistik.AuswArt     = "050"
+      AND IA_Statistik.Jahr        = iJahr
+      AND IA_Statistik.Periodentyp = 2:
+    iCount050 = iCount050 + 1.
+END.
+
+FOR EACH IA_Statistik NO-LOCK
+    WHERE IA_Statistik.Firma       = "100"
+      AND IA_Statistik.AuswArt     = "070"
+      AND IA_Statistik.Jahr        = iJahr
+      AND IA_Statistik.Periodentyp = 2:
+    iCount070 = iCount070 + 1.
+END.
+
+FOR EACH S_Kunde NO-LOCK
+    WHERE S_Kunde.Firma = "100"
+      AND S_Kunde.Kunde >= 1000
+      AND S_Kunde.Kunde <= 1049:
+    iCountKunden = iCountKunden + 1.
+END.
+
+/* تحقق الشجرة */
+FOR EACH IA_Statistik NO-LOCK
+    WHERE IA_Statistik.Firma        = "100"
+      AND IA_Statistik.AuswArt      = "070"
+      AND IA_Statistik.Jahr         = iJahr
+      AND IA_Statistik.Periodentyp  = 2
+      AND IA_Statistik.Schluessel_1 = "E":
+    dTotalE = dTotalE + IA_Statistik.VKLA + IA_Statistik.VKST
+                      + IA_Statistik.VKKO + IA_Statistik.VKFR.
+END.
+
+FOR EACH IA_Statistik NO-LOCK
+    WHERE IA_Statistik.Firma        = "100"
+      AND IA_Statistik.AuswArt      = "070"
+      AND IA_Statistik.Jahr         = iJahr
+      AND IA_Statistik.Periodentyp  = 2
+      AND IA_Statistik.Schluessel_1 = "EDE":
+    dTotalEDE = dTotalEDE + IA_Statistik.VKLA + IA_Statistik.VKST
+                          + IA_Statistik.VKKO + IA_Statistik.VKFR.
+END.
+
+FOR EACH IA_Statistik NO-LOCK
+    WHERE IA_Statistik.Firma        = "100"
+      AND IA_Statistik.AuswArt      = "070"
+      AND IA_Statistik.Jahr         = iJahr
+      AND IA_Statistik.Periodentyp  = 2
+      AND IA_Statistik.Schluessel_1 = "EAT":
+    dTotalEAT = dTotalEAT + IA_Statistik.VKLA + IA_Statistik.VKST
+                          + IA_Statistik.VKKO + IA_Statistik.VKFR.
+END.
+
+/* توزيع العملاء على الفروع */
+DO iNode = 1 TO iNumBranches:
+    cBrancheItem = ENTRY(iNode, cMainBranches).
+    iKundenCount = 0.
+    FOR EACH S_Kunde NO-LOCK
+        WHERE S_Kunde.Firma   = "100"
+          AND S_Kunde.Branche = cBrancheItem:
+        iKundenCount = iKundenCount + 1.
+    END.
+    IF iKundenCount > 0 THEN
+        cVerify = cVerify + CHR(10) + "   "
+                + cBrancheItem + ": " + STRING(iKundenCount) + " Kunden".
+END.
+
+MESSAGE
+    "✅ تم توليد بيانات الاختبار بنجاح!" + CHR(10) +
+    "─────────────────────────────────────" + CHR(10) +
+    "📊 AuswArt=010 (Kunden):   " + STRING(iCount010) + " Zeilen" + CHR(10) +
+    "📊 AuswArt=050 (Branchen): " + STRING(iCount050) + " Zeilen" + CHR(10) +
+    "📊 AuswArt=070 (Regionen): " + STRING(iCount070) + " Zeilen" + CHR(10) +
+    "👤 S_Kunde erstellt:       " + STRING(iCountKunden) + " Kunden" + CHR(10) +
+    "─────────────────────────────────────" + CHR(10) +
+    "🌳 Regionenbaum " + STRING(iJahr) + ":" + CHR(10) +
+    "   E   (Europa):      " + STRING(ROUND(dTotalE   / 1000, 0)) + " K EUR" + CHR(10) +
+    "   EDE (Deutschland): " + STRING(ROUND(dTotalEDE / 1000, 0)) + " K EUR" + CHR(10) +
+    "   EAT (Oesterreich): " + STRING(ROUND(dTotalEAT / 1000, 0)) + " K EUR" + CHR(10) +
+    "   ✔ E > EDE > EAT?" + (IF dTotalE > dTotalEDE AND dTotalEDE > dTotalEAT THEN " JA ✅" ELSE " NEIN ❌") + CHR(10) +
+    "─────────────────────────────────────" + CHR(10) +
+    "👥 Kunden pro Branche:" + CHR(10) + cVerify
+    VIEW-AS ALERT-BOX INFORMATION TITLE "Testdaten Generator v3".
